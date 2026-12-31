@@ -171,14 +171,17 @@ export class Motion {
       this.go(next[this.state], this.automatic)
       this.elapsed = rest
     }
-    this.transition += dt
-    const f = this.blendTime > 0 ? smooth(this.transition / this.blendTime) : 1
+    // A short live answer can finish before a full demo transition would.
+    const live = inputLevel !== undefined
+    this.transition += live ? realSeconds : dt
+    const blend = live ? .36 : this.blendTime
+    const f = blend > 0 ? smooth(this.transition / blend) : 1
     const target = this.state === 'birth' || this.state === 'interrupt' ? 'idle' : this.state
     for (let i = 0; i < 4; i++) {
       this.weights[i] = this.from[i]! * (1-f) + (forms[i] === target ? f : 0)
     }
     const t = this.phase
-    const input = this.state === 'listen' ? inputLevel : undefined
+    const input = this.state === 'listen' || this.state === 'speak' ? inputLevel : undefined
     let signal = 0
     // Sample just over half a second of the phrase. Local arrival time
     // varies across the surface, so even a pause travels along the membrane.
@@ -201,7 +204,7 @@ export class Motion {
     const audioDt = input === undefined ? dt : realSeconds
     this.energy += (signal - this.energy) * ease(audioDt, this.energy < signal ? 21 : 7)
     this.echo += (this.energy - this.echo) * ease(audioDt, 5)
-    const spread = input === undefined ? 0 : (.16*this.energy - .13) * Math.min(this.intensity,1)
+    const spread = input === undefined || this.state !== 'listen' ? 0 : (.16*this.energy - .13) * Math.min(this.intensity,1)
     this.inputSpread += (spread - this.inputSpread) * ease(realSeconds,14)
     this.flow += dt * (1 + this.weights[2]! * 1.9 + this.energy * 0.7)
     const separate = this.state === 'think' ? smooth((t - 1.32)/0.95) * smooth((4.45-t)/0.8) : 0

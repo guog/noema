@@ -5,6 +5,7 @@ import { bindControls } from './controls'
 import { Framing } from './framing'
 import { Sound } from './sound'
 import { Microphone } from './microphone'
+import { Voice } from './voice'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#noema')!
 const message = document.querySelector<HTMLElement>('#error')!
@@ -23,23 +24,36 @@ let last = ''
 let refresh: ReturnType<typeof bindControls> | undefined
 let samples = 0
 let span = 0
-const mic = new Microphone(() => {
+const mic = new Microphone(syncAudio)
+const voice = new Voice(syncAudio)
+
+function syncAudio() {
   sound.pause(m)
-  if (mic.state === 'live') {
-    m.go('listen')
+  const phase = voice.state
+  const pose = phase === 'speak' || phase === 'think' ? phase :
+    phase === 'listen' || mic.state === 'live' ? 'listen' : 'idle'
+  const automatic = pose === 'idle' && !voice.active
+  if (pose !== m.state || m.automatic !== automatic || m.paused) {
+    m.go(pose,automatic)
     m.wave.fill(0)
     m.energy = m.echo = 0
-  } else m.go('idle',true)
+  }
   dirty = true
   refresh?.(0)
-})
+}
+
+function stopAudio() {
+  voice.stop()
+  mic.stop()
+}
 
 function draw(t: number) {
   if (document.hidden) return
   const seconds = previous ? (t-previous)/1000 : 0
   previous = t
-  m.step(Math.min(seconds, .25),mic.state === 'live' ? mic.sample() : undefined)
-  if (mic.state === 'off') sound.step(m,seconds)
+  const level = voice.active ? voice.sample() : mic.state === 'live' ? mic.sample() : undefined
+  m.step(Math.min(seconds, .25),level)
+  if (!voice.active && mic.state === 'off') sound.step(m,seconds)
   if (frame.step(seconds) || !m.paused || dirty) {
     if (!m.paused && seconds < .75) {
       renderer.measure(seconds)
@@ -86,7 +100,7 @@ function init() {
       }
     }
     void sound.prepare()
-    refresh ??= bindControls(canvas,m,frame,sound,mic,() => renderer,() => { dirty = true })
+    refresh ??= bindControls(canvas,m,frame,sound,mic,voice,() => renderer,() => { dirty = true })
     frameId = requestAnimationFrame(draw)
   } catch(error) {
     console.error(error)
@@ -96,19 +110,19 @@ function init() {
 }
 canvas.addEventListener('webglcontextlost',event => {
   event.preventDefault()
-  mic.stop()
+  stopAudio()
   cancelAnimationFrame(frameId)
   sound.pause(m)
   message.textContent = '正在恢复三维画面…'
   message.hidden = false
 })
 canvas.addEventListener('webglcontextrestored',init)
-window.addEventListener('pagehide',() => mic.stop())
+window.addEventListener('pagehide',stopAudio)
 document.addEventListener('visibilitychange',() => {
   cancelAnimationFrame(frameId)
   previous = 0
   if (document.hidden) {
-    mic.stop()
+    stopAudio()
     sound.pause(m)
   } else if (renderer && !gl?.isContextLost()) {
     dirty = true

@@ -66,6 +66,50 @@ svg {
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--pale);
 }
+#mic-controls, #voice-controls { display: flex; align-items: center; justify-content: center; gap: 8px; }
+#mic-slot #mic-controls { flex-wrap: wrap; gap: 0 8px; }
+#mic-slot #mic-controls > button { flex: 1; white-space: nowrap; }
+#mic-slot #mic-error, #mic-slot #voice-controls { width: 100%; }
+#mic-controls #voice-start {
+  background: linear-gradient(115deg,#b5dcff,#d4caff);
+  box-shadow: inset 0 0 0 1px #edf0ff54, 0 0 22px #686fff21;
+  color: #12172c;
+  font-weight: 600;
+}
+#mic-controls #voice-start:hover { background: #e0e7ff; }
+#voice-status { display: flex; align-items: center; gap: 8px; color: #d6e5ff; font-size: 13px; }
+#voice-status::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%;
+  background: #a4e8de; box-shadow: 0 0 12px #86ffe0a1;
+}
+#mic-controls #voice-mute { width: 44px; padding: 0; }
+#voice-mute[aria-pressed="false"] .slash { display: none; }
+#voice-mute[aria-pressed="true"] svg { color: #ffafba; }
+#mic-controls #voice-end { width: auto; padding: 0 14px; background: #41222de6; color: #ffc1cb; }
+#mic-controls #voice-end:hover { background: #612c39; }
+#dock #voice-status { padding-right: 6px; text-shadow: 0 0 6px #03040a; }
+#mic-slot #voice-status { margin-right: auto; margin-top: 8px; }
+#mic-slot #voice-end { padding: 0 9px; }
+#voice-dialog {
+  width: min(360px,calc(100vw - 32px));
+  padding: 26px;
+  border: 1px solid #c4cdf72e; border-radius: 22px;
+  color: #eef0ff;
+  background: radial-gradient(105% 80% at 0 0,#222c4d,transparent),#101322;
+  box-shadow: 0 18px 70px #0009;
+}
+#voice-dialog::backdrop { background: #03040a9c; backdrop-filter: blur(16px); }
+#voice-dialog .service { color: #acc4ff; font-size: 10px; letter-spacing: .2em; font-weight: 600; }
+#voice-dialog h2 { margin: 7px 0 12px; font-size: 21px; font-weight: 600; }
+#voice-dialog p { margin: 0; font-size: 14px; line-height: 1.75; color: #d5daf1; }
+#voice-dialog #voice-note {
+  margin-top: 14px; padding-top: 14px; border-top: 1px solid #dce1ff1c;
+  color: #a8b2d1; font-size: 13px; overflow-wrap: anywhere;
+}
+#voice-dialog .actions { margin-top: 22px; display: flex; gap: 10px; }
+#voice-dialog button { height: 42px; padding: 0 20px; font-size: 14px; background: #ffffff0d; }
+#voice-dialog #voice-connect { flex: 1; background: #c9d5ff; color: #121529; font-weight: 600; }
+#voice-dialog button:hover:enabled { filter: brightness(1.12); }
 #microphone[aria-pressed="true"] {
   background: linear-gradient(130deg,#1c3443e6,#191d36eb);
   box-shadow: inset 0 0 0 1px #8aeddf50, 0 0 24px #62daff0d;
@@ -192,6 +236,9 @@ option { color: #f5f5ff; background: #151628; }
 @media (max-width: 650px) {
   #settings { --edge: 12px; }
   #panel { padding: 15px 18px 10px; }
+  #dock { flex-direction: column; }
+  #dock button { padding: 0 12px; }
+  #dock #replay-sound { height: 34px; }
 }
 @media (orientation: portrait) {
   #panel {

@@ -10,18 +10,44 @@ function failure(error: unknown) {
   return '无法开启麦克风，请重试'
 }
 
+// Analysis only. The remote peer is played separately, never the local input.
+export class AudioLevel {
+  private readonly source: MediaStreamAudioSourceNode
+  private readonly analyser: AnalyserNode
+  private readonly samples = new Float32Array(1024)
+
+  constructor(context: AudioContext, stream: MediaStream) {
+    this.source = context.createMediaStreamSource(stream)
+    this.analyser = context.createAnalyser()
+    this.analyser.fftSize = this.samples.length
+    this.source.connect(this.analyser)
+  }
+
+  sample() {
+    this.analyser.getFloatTimeDomainData(this.samples)
+    let sum = 0
+    for (const value of this.samples) sum += value * value
+    // Map speech levels from -50 to -14 dBFS, ignoring quieter background noise.
+    const decibels = 10 * Math.log10(sum / this.samples.length)
+    return Math.max(0,Math.min(1,(decibels + 50) / 36))
+  }
+
+  disconnect() {
+    this.source.disconnect()
+    this.samples.fill(0)
+  }
+}
+
 export class Microphone {
   private context?: AudioContext
   private stream?: MediaStream
-  private source?: MediaStreamAudioSourceNode
-  private analyser?: AnalyserNode
-  private readonly samples = new Float32Array(1024)
+  private level?: AudioLevel
   private message = ''
 
   constructor(private readonly changed: () => void) {}
 
   get state(): 'off' | 'pending' | 'live' {
-    return this.analyser ? 'live' : this.context ? 'pending' : 'off'
+    return this.level ? 'live' : this.context ? 'pending' : 'off'
   }
 
   get error() { return this.message }
@@ -58,11 +84,9 @@ export class Microphone {
       context.onstatechange = () => {
         if (this.context?.state !== 'running') this.finish('音频已暂停，请重试')
       }
-      this.source = context.createMediaStreamSource(stream)
-      this.analyser = context.createAnalyser()
-      this.analyser.fftSize = this.samples.length
-      this.source.connect(this.analyser) // No monitoring through the speakers.
+      this.level = new AudioLevel(context,stream)
       this.changed()
+      return { context, stream, track }
     } catch (error) {
       if (this.context === context) this.finish(failure(error))
     }
@@ -72,7 +96,7 @@ export class Microphone {
 
   private finish(message: string) {
     if (!this.context && this.message === message) return
-    this.source?.disconnect()
+    this.level?.disconnect()
     for (const track of this.stream?.getTracks() ?? []) {
       track.onended = null
       track.stop()
@@ -81,19 +105,10 @@ export class Microphone {
       this.context.onstatechange = null
       void this.context.close().catch(() => {})
     }
-    this.source = this.stream = this.context = this.analyser = undefined
-    this.samples.fill(0)
+    this.level = this.stream = this.context = undefined
     this.message = message
     this.changed()
   }
 
-  sample() {
-    if (!this.analyser) return 0
-    this.analyser.getFloatTimeDomainData(this.samples)
-    let sum = 0
-    for (const value of this.samples) sum += value * value
-    // Map speech levels from -50 to -14 dBFS, ignoring quieter background noise.
-    const decibels = 10 * Math.log10(sum / this.samples.length)
-    return Math.max(0,Math.min(1,(decibels + 50) / 36))
-  }
+  sample() { return this.level?.sample() ?? 0 }
 }
