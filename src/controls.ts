@@ -3,16 +3,23 @@ import panelHTML from './panel.html?raw'
 import { durations, Motion, names, type Form, type Quality, type State } from './motion'
 import type { Renderer } from './render'
 import type { Framing } from './framing'
+import type { Sound } from './sound'
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
-export function bindControls(canvas: HTMLCanvasElement, motion: Motion, frame: Framing, render: () => Renderer, repaint: () => void) {
+export function bindControls(
+  canvas: HTMLCanvasElement, motion: Motion, frame: Framing, sound: Sound,
+  render: () => Renderer, repaint: () => void,
+) {
   get('settings').innerHTML = panelHTML
   const panel = get('panel')
   panel.tabIndex = -1
   window.addEventListener('resize', () => frame.fit(panel))
   const reveal = get('reveal')
   const pause = get('pause')
+  const soundButton = get('sound')
+  const replaySound = get('replay-sound')
+  const hasOpening = motion.state === 'birth'
   const mode = get('mode')
   const progress = get('progress')
   const current = get('current')
@@ -58,6 +65,18 @@ export function bindControls(canvas: HTMLCanvasElement, motion: Motion, frame: F
     motion.paused = !motion.paused
     repaint()
   }
+  function updateSound() {
+    const label = sound.enabled ? '关闭音效' : '开启音效'
+    soundButton.hidden = !sound.available
+    soundButton.setAttribute('aria-pressed',String(sound.enabled))
+    soundButton.setAttribute('aria-label',label)
+    soundButton.title = label + ' (M)'
+  }
+  function toggleSound() {
+    if (!sound.available) return
+    sound.toggle()
+    updateSound()
+  }
   function toggleFullscreen() {
     if (document.fullscreenElement) void document.exitFullscreen()
     else void document.documentElement.requestFullscreen()?.catch(() => { get('full').hidden = true })
@@ -82,6 +101,7 @@ export function bindControls(canvas: HTMLCanvasElement, motion: Motion, frame: F
     }
   }
   updateSliders()
+  updateSound()
   quality.value = render().quality
   quality.onchange = () => {
     render().setQuality(quality.value as Quality)
@@ -99,6 +119,9 @@ export function bindControls(canvas: HTMLCanvasElement, motion: Motion, frame: F
   get('full').onclick = toggleFullscreen
   get('demo').onclick = () => play('listen',true)
   pause.onclick = togglePaused
+  soundButton.onclick = toggleSound
+  replaySound.onclick = () => play('birth',true)
+  window.addEventListener('click',() => sound.unlock())
   get('birth').onclick = () => { play('birth',true); showPanel(false) }
   interrupt.onclick = () => play('interrupt',true)
   for (const button of forms) button.onclick = () => play(button.dataset.form as Form)
@@ -112,6 +135,7 @@ export function bindControls(canvas: HTMLCanvasElement, motion: Motion, frame: F
       return
     }
     if (key === 'd' || key === '\u0060') {
+      sound.unlock()
       e.preventDefault()
       showPanel(!!panel.hidden,true)
       return
@@ -126,10 +150,12 @@ export function bindControls(canvas: HTMLCanvasElement, motion: Motion, frame: F
       case '4': play('speak'); break
       case '5': play('interrupt',true); break
       case 'f': toggleFullscreen(); break
+      case 'm': toggleSound(); break
       case ' ': togglePaused(); break
       case 'enter': motion.activate(); break
       default: return
     }
+    sound.unlock()
     e.preventDefault()
   })
   canvas.addEventListener('contextmenu',e => {
@@ -194,6 +220,7 @@ export function bindControls(canvas: HTMLCanvasElement, motion: Motion, frame: F
   }
   canvas.addEventListener('pointerup',e => {
     if (pointer !== e.pointerId) return
+    sound.unlock()
     window.clearTimeout(holdTimer)
     pointer = -1
     canvas.removeAttribute('data-hold')
@@ -209,14 +236,18 @@ export function bindControls(canvas: HTMLCanvasElement, motion: Motion, frame: F
   window.addEventListener('blur',cancel)
 
   function refresh(fps: number) {
+    const offerReplay = hasOpening && sound.blocked && panel.hidden && !motion.paused && motion.automatic &&
+      motion.time > .5 && (motion.state === 'birth' || motion.state === 'idle')
+    if (replaySound.hidden === offerReplay) replaySound.hidden = !offerReplay
     if (panel.hidden) return
     const state = motion.state
-    const key = state + Number(motion.automatic) + Number(motion.paused)
+    const key = state + Number(motion.automatic) + Number(motion.paused) + Number(sound.available) + Number(sound.enabled)
     if (lastLabel !== key) {
       lastLabel = key
-      const isDemo = motion.automatic && state !== 'idle' && state !== 'birth'
+      updateSound()
       current.textContent = names[state]
-      mode.textContent = motion.paused ? '已暂停' : isDemo ? '自动演示' : !motion.automatic ? '固定形态' : '静音体验'
+      mode.textContent = motion.paused ? '已暂停' : !motion.automatic ? '固定形态' :
+        state === 'idle' ? '等待互动' : state === 'birth' ? '光丝汇聚' : '自动演示'
       interrupt.disabled = ['idle','birth','interrupt'].includes(state)
       pause.setAttribute('aria-pressed',String(motion.paused))
       pause.setAttribute('aria-label',motion.paused ? '继续' : '暂停')

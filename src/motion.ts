@@ -34,6 +34,7 @@ function phrase(t: number) {
 
 export class Motion {
   state: State = 'birth'
+  entry = 0 // Replaying the same state also starts a new transition.
   automatic = true
   paused = false
   speed = 1
@@ -70,6 +71,7 @@ export class Motion {
   }
 
   go(state: State, automatic = false) {
+    this.entry++
     this.paused = false
     this.automatic = automatic
     this.from.set(this.weights)

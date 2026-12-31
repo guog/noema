@@ -7,7 +7,7 @@ function advance(m: Motion, seconds: number) {
   }
 }
 
-test('birth holds at idle, a single silent turn returns to rest', () => {
+test('birth holds at idle, a single automatic turn returns to rest', () => {
   const m = new Motion()
   advance(m,3.99)
   expect(m.state).toBe('birth')

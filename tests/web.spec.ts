@@ -61,6 +61,101 @@ test('offline launch, skip, click, interrupt, return to listening and hold',asyn
   expect(failures).toEqual([])
 })
 
+async function trackCues(page: Page) {
+  await page.addInitScript(()=>{
+    // Keep native decoding and playback. Count only cues with audible samples.
+    const probe=Object.assign(window,{cueCount:0})
+    const play=AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start=function(...args) {
+      play.apply(this,args)
+      const buffer=this.buffer
+      if (!buffer) return
+      const [,offset=0,duration]=args
+      const end=duration===undefined ? buffer.duration : offset+duration
+      const samples=buffer.getChannelData(0).subarray(offset*buffer.sampleRate,end*buffer.sampleRate)
+      if (samples.some(value=>Math.abs(value)>.001)) probe.cueCount++
+    }
+  })
+  return ()=>page.evaluate(()=>Reflect.get(window,'cueCount') as number)
+}
+
+test('offline cues follow replay and interruption, and mute survives reload',async ({page})=>{
+  const cues=await trackCues(page)
+  const sound=page.locator('#sound')
+  await start(page)
+  await page.keyboard.press('m')
+  await expect(sound).toHaveAttribute('aria-pressed','false')
+  await page.reload()
+  await page.keyboard.press('d')
+  await expect(sound).toHaveAttribute('aria-pressed','false')
+  await page.keyboard.press('3')
+  await waitForState(page,'思考')
+  await page.keyboard.press('4')
+  await waitForState(page,'回答')
+  expect(await cues()).toBe(0)
+
+  await sound.click()
+  await expect(sound).toHaveAttribute('aria-pressed','true')
+  await page.keyboard.press('2')
+  await waitForState(page,'倾听')
+  await expect.poll(cues).toBeGreaterThan(0)
+  const before=await cues()
+  await page.keyboard.press('5')
+  await waitForState(page,'打断')
+  await waitForState(page,'倾听')
+  await expect.poll(cues).toBe(before+2)
+  await page.keyboard.press('0')
+  await expect.poll(cues).toBe(before+3)
+  await page.keyboard.press('0')
+  await expect.poll(cues).toBe(before+4)
+})
+
+test('a blocked opening can be replayed with sound, and idle breaths respect pause',async ({page})=>{
+  const cues=await trackCues(page)
+  await page.addInitScript(()=>{
+    window.AudioContext=class extends AudioContext {
+      constructor() {
+        super()
+        void this.suspend()
+      }
+    }
+  })
+  await page.clock.install()
+  await start(page)
+  const replay=page.getByRole('button',{name:'有声重播'})
+  await expect(replay).toBeVisible()
+  expect(await cues()).toBe(0)
+  await replay.click()
+  await expect(replay).toBeHidden()
+  await expect.poll(cues).toBe(1)
+  await page.keyboard.press('1')
+  await waitForState(page,'待机')
+  await expect.poll(cues).toBe(2)
+  await page.keyboard.press('Space')
+  await page.clock.fastForward(30_000)
+  expect(await cues()).toBe(2)
+  await page.keyboard.press('Space')
+  await page.clock.fastForward(19_000)
+  await expect.poll(cues).toBe(3)
+  await page.clock.fastForward(5_000)
+  expect(await cues()).toBe(3)
+  await page.clock.fastForward(22_000)
+  await expect.poll(cues).toBe(4)
+})
+
+test('without Web Audio the conversation and controls remain usable',async ({page})=>{
+  await page.addInitScript(()=>{
+    Reflect.deleteProperty(window,'AudioContext')
+    Reflect.deleteProperty(window,'webkitAudioContext')
+  })
+  await start(page)
+  await page.keyboard.press('d')
+  await expect(page.locator('#panel')).toBeVisible()
+  await expect(page.locator('#sound')).toBeHidden()
+  await page.locator('#demo').click()
+  await waitForState(page,'倾听')
+})
+
 test('separate reading silhouettes with dark margins at every pose',async ({page})=>{
   await start(page)
   const poses=[]

@@ -3,12 +3,14 @@ import { Motion, names, type State } from './motion'
 import { Renderer } from './render'
 import { bindControls } from './controls'
 import { Framing } from './framing'
+import { Sound } from './sound'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#noema')!
 const message = document.querySelector<HTMLElement>('#error')!
 const status = document.querySelector<HTMLElement>('#state')!
 const m = new Motion()
 const frame = new Framing()
+const sound = new Sound()
 const gl = canvas.getContext('webgl2', {
   antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance',
 })
@@ -25,6 +27,7 @@ function draw(t: number) {
   const seconds = previous ? (t-previous)/1000 : 0
   previous = t
   m.step(Math.min(seconds, .25))
+  sound.step(m,seconds)
   if (frame.step(seconds) || !m.paused || dirty) {
     if (!m.paused && seconds < .75) {
       renderer.measure(seconds)
@@ -70,7 +73,8 @@ function init() {
         renderer.setQuality(url.get('q') === 'low' ? 'low' : url.get('q') === 'ultra' ? 'ultra' : 'high')
       }
     }
-    refresh ??= bindControls(canvas,m,frame,() => renderer,() => { dirty = true })
+    void sound.prepare()
+    refresh ??= bindControls(canvas,m,frame,sound,() => renderer,() => { dirty = true })
     frameId = requestAnimationFrame(draw)
   } catch(error) {
     console.error(error)
@@ -81,6 +85,7 @@ function init() {
 canvas.addEventListener('webglcontextlost',event => {
   event.preventDefault()
   cancelAnimationFrame(frameId)
+  sound.pause(m)
   message.textContent = '正在恢复三维画面…'
   message.hidden = false
 })
@@ -88,7 +93,8 @@ canvas.addEventListener('webglcontextrestored',init)
 document.addEventListener('visibilitychange',() => {
   cancelAnimationFrame(frameId)
   previous = 0
-  if (!document.hidden && renderer) {
+  if (document.hidden) sound.pause(m)
+  else if (renderer && !gl?.isContextLost()) {
     dirty = true
     frameId = requestAnimationFrame(draw)
   }

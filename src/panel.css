@@ -36,6 +36,22 @@ svg {
 }
 .icon { width: 34px; height: 34px; color: var(--muted); }
 .icon:hover { color: white; background: #ffffff0d; }
+#replay-sound {
+  position: fixed;
+  bottom: max(6dvh, 18px, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  padding: 0 16px;
+  height: 40px;
+  border-radius: 20px;
+  background: #171b30a6;
+  box-shadow: inset 0 0 0 1px #c4cdf72e;
+  color: #c5ccee;
+  font-size: 13px;
+  letter-spacing: .06em;
+  animation: showPanel .6s ease;
+}
+#replay-sound:hover { background: #252b47; color: white; }
 #reveal {
   position: absolute;
   right: 0; bottom: 0;
@@ -73,6 +89,9 @@ svg {
 #panel .mark { color: #c5cefc; width: 24px; height: 24px; stroke-width: 1.15; }
 #panel h1 { font-size: 12px; font-weight: 600; letter-spacing: .27em; margin: 0; }
 #metrics { margin-left: auto; color: var(--muted); font: 10px Consolas, monospace; letter-spacing: .05em; }
+#sound { margin: -4px -6px -4px 0; }
+#sound[aria-pressed="true"] .mute,
+#sound[aria-pressed="false"] .waves { display: none; }
 #close { margin: -4px -9px -4px 0; }
 .status { margin-top: 21px; justify-content: space-between; }
 .status strong { font-size: 21px; letter-spacing: .05em; font-weight: 500; }
@@ -175,6 +194,6 @@ option { color: #f5f5ff; background: #151628; }
   #panel footer { margin-top: 7px; padding-top: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #panel { animation: none; }
+  #panel, #replay-sound { animation: none; }
   #reveal, button { transition: none; }
 }
