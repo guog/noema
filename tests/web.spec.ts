@@ -61,6 +61,113 @@ test('offline launch, skip, click, interrupt, return to listening and hold',asyn
   expect(failures).toEqual([])
 })
 
+test('the offline microphone reacts to sound, releases its track and can restart',async ({page})=>{
+  await page.addInitScript(()=>{
+    // Exercise the real Web Audio analyser without touching a physical microphone.
+    const tracks: MediaStreamTrack[]=[]
+    Object.assign(window,{micTracks:tracks})
+    navigator.mediaDevices.getUserMedia=async options=>{
+      if (!options?.audio || options.video) throw new Error('Expected audio only')
+      const context=new AudioContext()
+      const tone=context.createOscillator()
+      const gain=context.createGain()
+      const output=context.createMediaStreamDestination()
+      gain.gain.value=0
+      tone.connect(gain).connect(output)
+      tone.start()
+      Object.assign(window,{micGain:gain.gain})
+      tracks.push(...output.stream.getAudioTracks())
+      await context.resume()
+      return output.stream
+    }
+  })
+  const tracks=()=>page.evaluate(()=>(Reflect.get(window,'micTracks') as MediaStreamTrack[]).map(t=>t.readyState))
+  const setVolume=(value:number)=>page.evaluate(v=>{ Reflect.get(window,'micGain').value=v },value)
+  const level=()=>page.locator('#mic-level').evaluate((el:HTMLMeterElement)=>el.value)
+  const mic=page.locator('#microphone')
+  await start(page)
+  await page.mouse.click(550,380)
+  await expect(mic).toContainText('开启麦克风')
+  expect(await tracks()).toEqual([])
+  await mic.click()
+  await expect(mic).toHaveAttribute('aria-pressed','true')
+  await waitForState(page,'倾听')
+  await expect.poll(level).toBeLessThan(.05)
+  await setVolume(.2)
+  await expect.poll(level).toBeGreaterThan(.3)
+  await setVolume(0)
+  await expect.poll(level).toBeLessThan(.05)
+  await mic.click()
+  await waitForState(page,'待机')
+  expect(await tracks()).toEqual(['ended'])
+  await mic.click()
+  await expect(mic).toHaveAttribute('aria-pressed','true')
+  expect(await tracks()).toEqual(['ended','live'])
+  await page.keyboard.press('3')
+  await waitForState(page,'思考')
+  expect(await tracks()).toEqual(['ended','ended'])
+})
+
+test('microphone denial allows retry and a cancelled request releases a late stream',async ({page})=>{
+  await page.addInitScript(()=>{
+    let denied=false
+    navigator.mediaDevices.getUserMedia=async ()=>{
+      if (!denied) {
+        denied=true
+        throw new DOMException('Denied','NotAllowedError')
+      }
+      const stream=new AudioContext().createMediaStreamDestination().stream
+      await new Promise<void>(grant=>Object.assign(window,{grant,lateTrack:stream.getAudioTracks()[0]}))
+      return stream
+    }
+  })
+  await start(page)
+  await page.mouse.click(550,380)
+  const mic=page.locator('#microphone')
+  await mic.click()
+  await expect(page.locator('#mic-error')).not.toBeEmpty()
+  await expect(mic).toHaveAttribute('aria-pressed','false')
+  await mic.click()
+  await expect(mic).toContainText('取消')
+  await mic.click()
+  await page.evaluate(()=>Reflect.get(window,'grant')())
+  await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'lateTrack').readyState)).toBe('ended')
+  await expect(mic).toHaveAttribute('aria-pressed','false')
+  await page.mouse.click(550,380)
+  await waitForState(page,'倾听')
+})
+
+test('disconnecting the microphone or hiding the page ends listening until explicitly restarted',async ({page})=>{
+  await page.addInitScript(()=>{
+    navigator.mediaDevices.getUserMedia=async ()=>{
+      const stream=new AudioContext().createMediaStreamDestination().stream
+      Object.assign(window,{inputTrack:stream.getAudioTracks()[0]})
+      return stream
+    }
+  })
+  await start(page)
+  await page.keyboard.press('d')
+  const mic=page.locator('#microphone')
+  await mic.click()
+  await expect(page.locator('#mode')).toHaveText('麦克风已开启')
+  await page.evaluate(()=>Reflect.get(window,'inputTrack').dispatchEvent(new Event('ended')))
+  await expect(page.locator('#mic-error')).toContainText('断开')
+  await expect(mic).toHaveAttribute('aria-pressed','false')
+  await mic.click()
+  await expect(mic).toHaveAttribute('aria-pressed','true')
+  await page.keyboard.press('d')
+  await expect(mic).toBeVisible()
+  await page.evaluate(()=>{
+    for (const hidden of [true,false]) {
+      Object.defineProperty(document,'hidden',{value:hidden,configurable:true})
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+  })
+  await waitForState(page,'待机')
+  await expect(mic).toHaveAttribute('aria-pressed','false')
+  expect(await page.evaluate(()=>Reflect.get(window,'inputTrack').readyState)).toBe('ended')
+})
+
 async function trackCues(page: Page) {
   await page.addInitScript(()=>{
     // Keep native decoding and playback. Count only cues with audible samples.
@@ -152,8 +259,11 @@ test('without Web Audio the conversation and controls remain usable',async ({pag
   await page.keyboard.press('d')
   await expect(page.locator('#panel')).toBeVisible()
   await expect(page.locator('#sound')).toBeHidden()
+  await page.locator('#microphone').click()
+  await expect(page.locator('#mic-error')).toContainText('不支持')
   await page.locator('#demo').click()
   await waitForState(page,'倾听')
+  await expect(page.locator('#mic-error')).toBeHidden()
 })
 
 test('separate reading silhouettes with dark margins at every pose',async ({page})=>{

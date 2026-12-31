@@ -4,11 +4,12 @@ import { durations, Motion, names, type Form, type Quality, type State } from '.
 import type { Renderer } from './render'
 import type { Framing } from './framing'
 import type { Sound } from './sound'
+import type { Microphone } from './microphone'
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
 export function bindControls(
-  canvas: HTMLCanvasElement, motion: Motion, frame: Framing, sound: Sound,
+  canvas: HTMLCanvasElement, motion: Motion, frame: Framing, sound: Sound, mic: Microphone,
   render: () => Renderer, repaint: () => void,
 ) {
   get('settings').innerHTML = panelHTML
@@ -19,6 +20,10 @@ export function bindControls(
   const pause = get('pause')
   const soundButton = get('sound')
   const replaySound = get('replay-sound')
+  const micControls = get('mic-controls')
+  const micButton = get<HTMLButtonElement>('microphone')
+  const micLevel = get<HTMLMeterElement>('mic-level')
+  const demoLabel = canvas.getAttribute('aria-label')!
   const hasOpening = motion.state === 'birth'
   const mode = get('mode')
   const progress = get('progress')
@@ -28,9 +33,12 @@ export function bindControls(
   const quality = get<HTMLSelectElement>('quality')
   let hideTimer = 0, cursorTimer = 0
   let lastLabel = ''
+  let lastMic = ''
 
   function showPanel(open: boolean, keyboard = false) {
     panel.hidden = !open
+    get(open ? 'mic-slot' : 'dock').append(micControls)
+    updateMicrophone()
     frame.fit(panel)
     reveal.hidden = open
     reveal.classList.remove('visible')
@@ -58,12 +66,38 @@ export function bindControls(
   }
 
   function play(state: State, automatic = false) {
+    mic.stop()
     motion.go(state,automatic)
     repaint()
   }
+  function activate() {
+    const inDemo = mic.state === 'off'
+    mic.stop()
+    if (inDemo) motion.activate()
+  }
   function togglePaused() {
+    mic.stop()
     motion.paused = !motion.paused
     repaint()
+  }
+  function updateMicrophone() {
+    const live = mic.state === 'live'
+    const pending = mic.state === 'pending'
+    const show = !panel.hidden || live || pending || !!mic.error ||
+      (motion.state === 'idle' && motion.automatic && !motion.paused)
+    if (micControls.hidden === show) micControls.hidden = !show
+    const level = live ? Math.round(motion.energy * 100) / 100 : 0
+    if (micLevel.value !== level) micLevel.value = level
+    const key = mic.state + mic.error
+    if (lastMic === key) return
+    lastMic = key
+    get('mic-error').textContent = mic.error
+    get('mic-label').textContent = live ? '关闭麦克风' : pending ? '等待授权 · 取消' : '开启麦克风'
+    micButton.title = live ? '停止收音，返回离线演示' : pending ? '取消请求' : get('mic-info').textContent!
+    micButton.setAttribute('aria-pressed',String(live))
+    micLevel.hidden = !live
+    canvas.setAttribute('aria-label', live || pending ? 'NOEMA，点击结束麦克风模式。' : demoLabel)
+    if (!panel.hidden) frame.fit(panel)
   }
   function updateSound() {
     const label = sound.enabled ? '关闭音效' : '开启音效'
@@ -118,6 +152,10 @@ export function bindControls(
   get('close').onclick = (e) => showPanel(false,e.detail === 0)
   get('full').onclick = toggleFullscreen
   get('demo').onclick = () => play('listen',true)
+  micButton.onclick = () => {
+    if (mic.state === 'off') void mic.start()
+    else mic.stop()
+  }
   pause.onclick = togglePaused
   soundButton.onclick = toggleSound
   replaySound.onclick = () => play('birth',true)
@@ -132,6 +170,11 @@ export function bindControls(
     if (key === 'escape' && !panel.hidden) {
       e.preventDefault()
       showPanel(false,true)
+      return
+    }
+    if (key === 'escape' && (mic.state !== 'off' || mic.error)) {
+      mic.stop()
+      e.preventDefault()
       return
     }
     if (key === 'd' || key === '\u0060') {
@@ -152,7 +195,7 @@ export function bindControls(
       case 'f': toggleFullscreen(); break
       case 'm': toggleSound(); break
       case ' ': togglePaused(); break
-      case 'enter': motion.activate(); break
+      case 'enter': activate(); break
       default: return
     }
     sound.unlock()
@@ -225,7 +268,7 @@ export function bindControls(
     pointer = -1
     canvas.removeAttribute('data-hold')
     if (skip) play('idle',true)
-    else if (!tapSpace) motion.release(!moved)
+    else if (!tapSpace) motion.release(!moved,activate)
     else if (!moved) wake(true)
     if (e.pointerType !== 'mouse') motion.leave()
     repaint()
@@ -236,25 +279,27 @@ export function bindControls(
   window.addEventListener('blur',cancel)
 
   function refresh(fps: number) {
-    const offerReplay = hasOpening && sound.blocked && panel.hidden && !motion.paused && motion.automatic &&
+    updateMicrophone()
+    const offerReplay = mic.state === 'off' && hasOpening && sound.blocked && panel.hidden && !motion.paused && motion.automatic &&
       motion.time > .5 && (motion.state === 'birth' || motion.state === 'idle')
     if (replaySound.hidden === offerReplay) replaySound.hidden = !offerReplay
     if (panel.hidden) return
     const state = motion.state
-    const key = state + Number(motion.automatic) + Number(motion.paused) + Number(sound.available) + Number(sound.enabled)
+    const key = state + mic.state + Number(motion.automatic) + Number(motion.paused) + Number(sound.available) + Number(sound.enabled)
     if (lastLabel !== key) {
       lastLabel = key
       updateSound()
       current.textContent = names[state]
-      mode.textContent = motion.paused ? '已暂停' : !motion.automatic ? '固定形态' :
+      mode.textContent = mic.state === 'live' ? '麦克风已开启' : mic.state === 'pending' ? '等待授权' :
+        motion.paused ? '已暂停' : !motion.automatic ? '固定形态' :
         state === 'idle' ? '等待互动' : state === 'birth' ? '光丝汇聚' : '自动演示'
-      interrupt.disabled = ['idle','birth','interrupt'].includes(state)
+      interrupt.disabled = mic.state !== 'off' || ['idle','birth','interrupt'].includes(state)
       pause.setAttribute('aria-pressed',String(motion.paused))
       pause.setAttribute('aria-label',motion.paused ? '继续' : '暂停')
       pause.title = (motion.paused ? '继续' : '暂停') + ' (空格)'
-      for (const button of forms) button.setAttribute('aria-pressed', String(!motion.automatic && button.dataset.form === state))
+      for (const button of forms) button.setAttribute('aria-pressed', String(mic.state === 'off' && !motion.automatic && button.dataset.form === state))
     }
-    const amount = motion.automatic ? motion.phase / durations[state] : 1
+    const amount = mic.state === 'live' ? motion.energy : motion.automatic ? motion.phase / durations[state] : 1
     progress.style.transform = 'scaleX(' + amount + ')'
     if (fps > 0 || motion.paused) get('metrics').textContent = motion.paused ? '' : Math.round(fps)+' FPS'
     quality.title = '主体渲染分辨率 ' + render().size + ' × ' + render().size

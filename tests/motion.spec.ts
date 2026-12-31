@@ -95,3 +95,34 @@ test('visual syllables propagate through the delay line, pause freezes the pose'
   advance(m,3)
   expect([m.flow,m.elapsed,m.time,...m.wave,...m.weights]).toEqual(pose)
 })
+
+test('live input follows real time through loud and quiet syllables, without advancing the demo', () => {
+  for (const speed of [.25,2]) {
+    const m = new Motion()
+    m.go('listen')
+    m.speed = speed
+    const feed = (frames: number, level: number) => {
+      for (let i = 0; i < frames; i++) m.step(1/60,level)
+    }
+    feed(420,0)
+    expect(m.state).toBe('listen')
+    expect(m.energy).toBe(0)
+    expect(m.wave.every(x => x === 0)).toBe(true)
+    const quiet = m.radius
+    feed(12,.8)
+    expect(m.energy).toBeGreaterThan(.75)
+    expect(m.radius).toBeGreaterThan(quiet + .07)
+    expect(m.wave[0]).toBeGreaterThan(.7)
+    expect(m.wave[15]).toBe(0)
+    feed(30,0)
+    expect(m.wave[0]).toBeLessThan(.01)
+    expect(m.wave[15]).toBeGreaterThan(.5)
+    feed(60,0)
+    expect(m.energy).toBeLessThan(.01)
+    expect(m.radius).toBeCloseTo(quiet,3)
+    expect(m.wave.every(x => x < .01)).toBe(true)
+    m.go('listen',true)
+    advance(m,.3/speed)
+    expect(m.energy).toBeGreaterThan(.2)
+  }
+})

@@ -4,6 +4,7 @@ import { Renderer } from './render'
 import { bindControls } from './controls'
 import { Framing } from './framing'
 import { Sound } from './sound'
+import { Microphone } from './microphone'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#noema')!
 const message = document.querySelector<HTMLElement>('#error')!
@@ -22,12 +23,23 @@ let last = ''
 let refresh: ReturnType<typeof bindControls> | undefined
 let samples = 0
 let span = 0
+const mic = new Microphone(() => {
+  sound.pause(m)
+  if (mic.state === 'live') {
+    m.go('listen')
+    m.wave.fill(0)
+    m.energy = m.echo = 0
+  } else m.go('idle',true)
+  dirty = true
+  refresh?.(0)
+})
+
 function draw(t: number) {
   if (document.hidden) return
   const seconds = previous ? (t-previous)/1000 : 0
   previous = t
-  m.step(Math.min(seconds, .25))
-  sound.step(m,seconds)
+  m.step(Math.min(seconds, .25),mic.state === 'live' ? mic.sample() : undefined)
+  if (mic.state === 'off') sound.step(m,seconds)
   if (frame.step(seconds) || !m.paused || dirty) {
     if (!m.paused && seconds < .75) {
       renderer.measure(seconds)
@@ -74,7 +86,7 @@ function init() {
       }
     }
     void sound.prepare()
-    refresh ??= bindControls(canvas,m,frame,sound,() => renderer,() => { dirty = true })
+    refresh ??= bindControls(canvas,m,frame,sound,mic,() => renderer,() => { dirty = true })
     frameId = requestAnimationFrame(draw)
   } catch(error) {
     console.error(error)
@@ -84,17 +96,21 @@ function init() {
 }
 canvas.addEventListener('webglcontextlost',event => {
   event.preventDefault()
+  mic.stop()
   cancelAnimationFrame(frameId)
   sound.pause(m)
   message.textContent = '正在恢复三维画面…'
   message.hidden = false
 })
 canvas.addEventListener('webglcontextrestored',init)
+window.addEventListener('pagehide',() => mic.stop())
 document.addEventListener('visibilitychange',() => {
   cancelAnimationFrame(frameId)
   previous = 0
-  if (document.hidden) sound.pause(m)
-  else if (renderer && !gl?.isContextLost()) {
+  if (document.hidden) {
+    mic.stop()
+    sound.pause(m)
+  } else if (renderer && !gl?.isContextLost()) {
     dirty = true
     frameId = requestAnimationFrame(draw)
   }

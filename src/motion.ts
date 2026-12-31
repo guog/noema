@@ -13,6 +13,7 @@ const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
 const smooth = (x: number) => (x = clamp(x), x*x*(3 - 2*x))
 const ease = (dt: number, rate: number) => 1 - Math.exp(-dt * rate)
 const envelope = (x: number) => Math.exp(-x * x)
+const waveInterval = .041
 export type Quality = 'auto' | 'low' | 'high' | 'ultra'
 
 // Uneven pauses, quick consonants and softer tails drive a purely visual phrase.
@@ -49,6 +50,10 @@ export class Motion {
   readonly pointer = new Float32Array([3, 3])
   readonly ripples = new Float32Array(4 * 4)
   readonly wave = new Float32Array(16)
+  private readonly inputHistory = new Float32Array(this.wave.length)
+  private inputRemainder = 0
+  private inputPeak = 0
+  private inputSpread = 0
   private rippleSlot = 0
   private lastRipple = -1
   private aimX = 0
@@ -66,7 +71,7 @@ export class Motion {
   get phase() { return this.elapsed % durations[this.state] }
   get holding() { return this.downAt >= 0 }
   get radius() {
-    return 0.474 * this.weights[0]! + 0.68 * this.weights[1]! +
+    return 0.474 * this.weights[0]! + (0.68 + this.inputSpread) * this.weights[1]! +
            0.505 * this.weights[2]! + 0.77 * this.weights[3]!
   }
 
@@ -80,6 +85,8 @@ export class Motion {
       state === 'think' || this.state === 'think' ? 1.18 : 0.95
     this.elapsed = 0
     this.state = state
+    this.inputHistory.fill(0)
+    this.inputRemainder = this.inputPeak = 0
     if (state === 'birth') {
       this.weights.set([1, 0, 0, 0])
       this.from.set(this.weights)
@@ -119,12 +126,12 @@ export class Motion {
     this.ripple(0.75)
   }
 
-  release(canClick: boolean) {
+  release(canClick: boolean, onClick = () => this.activate()) {
     if (!this.holding) return
     const held = this.inputTime - this.downAt
     this.downAt = -1
     if (held >= 0.36) this.ripple(1.35 + this.gaze[3]! * 1.6)
-    else if (canClick) this.activate()
+    else if (canClick) onClick()
   }
 
   private ripple(strength: number) {
@@ -132,7 +139,27 @@ export class Motion {
     this.rippleSlot = (this.rippleSlot + 1) % 4
   }
 
-  step(realSeconds: number) {
+  // Sample on a real-time clock so changes to animation speed or frame rate
+  // don't stretch syllables. Interpolate between taps as a pulse travels inward.
+  private followInput(seconds: number, level: number) {
+    this.inputRemainder += seconds
+    this.inputPeak = Math.max(this.inputPeak,level)
+    const history = this.inputHistory
+    while (this.inputRemainder >= waveInterval) {
+      history.copyWithin(1,0,-1)
+      history[0] = Math.max(this.inputPeak,level)
+      this.inputPeak = 0
+      this.inputRemainder -= waveInterval
+    }
+    const f = this.inputRemainder / waveInterval
+    const smoothing = ease(seconds,36)
+    for (let i = 0; i < this.wave.length; i++) {
+      const sample = i === 0 ? level : history[i]! * (1-f) + history[i-1]! * f
+      this.wave[i] = this.wave[i]! + (sample - this.wave[i]!) * smoothing
+    }
+  }
+
+  step(realSeconds: number, inputLevel?: number) {
     this.inputTime += realSeconds
     if (this.paused) return
     const dt = realSeconds * this.speed
@@ -151,14 +178,19 @@ export class Motion {
       this.weights[i] = this.from[i]! * (1-f) + (forms[i] === target ? f : 0)
     }
     const t = this.phase
-    const signal = this.state === 'speak' ? phrase(t) : this.state === 'listen' ? phrase(t * 1.37) : 0
+    const input = this.state === 'listen' ? inputLevel : undefined
+    let signal = 0
     // Sample just over half a second of the phrase. Local arrival time
     // varies across the surface, so even a pause travels along the membrane.
-    if (this.state === 'speak' || this.state === 'listen') {
+    if (input !== undefined) {
+      signal = input
+      this.followInput(realSeconds,input)
+    } else if (this.state === 'speak' || this.state === 'listen') {
       const rate = this.state === 'listen' ? 1.37 : 1
       const period = durations[this.state]
+      signal = phrase(t*rate)
       for (let i = 0; i < this.wave.length; i++) {
-        const elapsed = this.elapsed-i*.041
+        const elapsed = this.elapsed-i*waveInterval
         const sample = elapsed < 0 ? 0 : phrase((elapsed % period)*rate)
         this.wave[i] = this.wave[i]! + (sample - this.wave[i]!) * ease(dt,36)
       }
@@ -166,8 +198,11 @@ export class Motion {
       const decay = Math.exp(-dt*9)
       for (let i = 0; i < this.wave.length; i++) this.wave[i] = this.wave[i]! * decay
     }
-    this.energy += (signal - this.energy) * ease(dt, this.energy < signal ? 21 : 7)
-    this.echo += (this.energy - this.echo) * ease(dt, 5)
+    const audioDt = input === undefined ? dt : realSeconds
+    this.energy += (signal - this.energy) * ease(audioDt, this.energy < signal ? 21 : 7)
+    this.echo += (this.energy - this.echo) * ease(audioDt, 5)
+    const spread = input === undefined ? 0 : (.16*this.energy - .13) * Math.min(this.intensity,1)
+    this.inputSpread += (spread - this.inputSpread) * ease(realSeconds,14)
     this.flow += dt * (1 + this.weights[2]! * 1.9 + this.energy * 0.7)
     const separate = this.state === 'think' ? smooth((t - 1.32)/0.95) * smooth((4.45-t)/0.8) : 0
     this.split += (separate - this.split) * ease(dt, 9)
