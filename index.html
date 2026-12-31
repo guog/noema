@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#03040a" />
+    <meta name="description" content="NOEMA · 可交互的实时三维语音形态研究。静音演示，无需麦克风。" />
+    <title>NOEMA</title>
+    <script data-source-entry>location.replace('./dist/index.html')</script>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23070915'/%3E%3Cellipse cx='16' cy='16' rx='12' ry='8' transform='rotate(-40 16 16)' fill='none' stroke='%23b2ccff' stroke-width='2'/%3E%3Cellipse cx='16' cy='16' rx='7' ry='12' transform='rotate(-30 16 16)' fill='none' stroke='%23c5aaff' stroke-width='2'/%3E%3C/svg%3E"/>
+  </head>
+  <body>
+    <main id="space">
+      <noscript>请启用 JavaScript 以打开 NOEMA。</noscript>
+      <canvas id="noema" role="button" tabindex="0" aria-label="NOEMA，点击开始一轮静音对话，再次点击可打断。长按蓄能，按 D 打开控制面板。"></canvas>
+      <span class="sr-only" role="status" id="state"></span>
+      <div id="settings"></div>
+      <div id="error" role="alert" hidden></div>
+    </main>
+  </body>
+</html>

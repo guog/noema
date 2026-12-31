@@ -1,0 +1,73 @@
+<button id="reveal" class="icon" aria-label="打开控制面板" aria-controls="panel" aria-expanded="false" title="控制面板 (D)">
+  <svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg>
+</button>
+<aside id="panel" aria-label="控制面板" hidden>
+  <header>
+    <svg class="mark" viewBox="0 0 28 28">
+      <path d="M24 13C24 20 21 25 14 25S3 18 3 13 7 3 14 3 24 6 24 13Z"/>
+      <path d="M5 20C1 11 19 0 23 8S11 29 5 20Z"/>
+      <path d="M8 6C16 1 26 17 20 22S2 11 8 6Z"/>
+    </svg>
+    <h1>NOEMA</h1>
+    <span id="metrics" aria-hidden="true"></span>
+    <button class="icon" id="close" aria-label="收起面板" title="收起面板 (Esc)">
+      <svg viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg>
+    </button>
+  </header>
+  <div class="status">
+    <strong id="current"></strong>
+    <span id="mode"></span>
+  </div>
+  <div class="timeline" aria-hidden="true"><span id="progress"></span></div>
+  <div class="player">
+    <button id="demo">
+      <svg viewBox="0 0 24 24"><path d="m7 5 12 7-12 7Z" fill="currentColor"/></svg>
+      <span>演示一轮</span>
+    </button>
+    <button class="icon" id="pause" aria-label="暂停" title="暂停 (空格)">
+      <svg viewBox="0 0 24 24"><path d="M8 6v12m8-12v12" stroke-width="2.5" /></svg>
+      <svg viewBox="0 0 24 24"><path d="m7 5 12 7-12 7Z"/></svg>
+    </button>
+    <button id="interrupt" title="收回形态，重新倾听 (5)">打断</button>
+  </div>
+  <div class="section-title">固定形态</div>
+  <div class="forms" role="group" aria-label="固定形态">
+    <button data-form="idle" title="待机 (1)">
+      <svg viewBox="0 0 32 28"><path d="M10 5C17 1 27 6 27 14S20 25 14 24 4 19 5 13 8 7 10 5Z"/><path d="M6 15c6 4 12-11 19-5M10 22c7-1 9-11 17-9"/></svg>待机
+    </button>
+    <button data-form="listen" title="倾听 (2)">
+      <svg viewBox="0 0 32 28"><path d="M4 11C5 8 10 11 14 7S25 2 25 9 29 11 28 16 20 26 12 23 3 16 4 11Z"/><path d="M5 12c3 8 16 8 22 2M17 16q1-7 6-9"/></svg>倾听
+    </button>
+    <button data-form="think" title="思考 (3)">
+      <svg viewBox="0 0 32 28"><path d="M16 24C11 24 5 4 10 4S31 14 28 18 4 22 4 17 20 1 23 5 21 24 16 24Z" /></svg>思考
+    </button>
+    <button data-form="speak" title="回答 (4)">
+      <svg viewBox="0 0 32 28"><path d="M2 14C6 14 6 6 9 6S13 16 16 8 20 4 22 9 28 10 30 14C27 17 25 16 23 21S19 24 16 18 12 17 10 20 7 15 2 14Z"/><path d="M5 14q3-9 7-1t7-2c1-3 3 4 7 3"/></svg>回答
+    </button>
+  </div>
+  <div class="sliders">
+    <label for="intensity">形变强度<output id="intensity-value" for="intensity"></output></label>
+    <input type="range" min=".5" max="1.5" step=".05" value="1" id="intensity" />
+    <label for="speed">运动速度<output id="speed-value" for="speed"></output></label>
+    <input type="range" min=".25" max="2" step=".05" value="1" id="speed" />
+  </div>
+  <div class="quality">
+    <label for="quality">画质</label>
+    <div class="select">
+      <select id="quality">
+        <option value="auto">自动</option>
+        <option value="low">流畅</option>
+        <option value="high">高清</option>
+        <option value="ultra">极致</option>
+      </select>
+      <svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg>
+    </div>
+  </div>
+  <footer>
+    <button id="birth" title="重播诞生 (0)"><svg viewBox="0 0 24 24"><path d="M4 4v6h6m-6-1a8.5 8.5 0 1 1 0 7"/></svg>重播诞生</button>
+    <button id="reset" title="恢复默认参数">重置参数</button>
+    <button class="icon" id="full" aria-label="切换全屏" title="切换全屏 (F)">
+      <svg viewBox="0 0 24 24"><path d="M9 4H4v5m0 6v5h5m6 0h5v-5m0-6V4h-5"/></svg>
+    </button>
+  </footer>
+</aside>
